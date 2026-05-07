@@ -1,0 +1,107 @@
+==============================
+  EduCast — Frontend Notes
+==============================
+
+1. PROJECT STRUCTURE
+--------------------
+src/
+├── components/
+│   ├── layout/
+│   │   ├── AppLayout.jsx      — Main layout wrapper with Navbar
+│   │   └── Navbar.jsx         — Sticky top nav, theme toggle, user info
+│   └── ui/
+│       ├── ContentCard.jsx    — Reusable content card with preview modal
+│       ├── EmptyState.jsx     — Empty state component
+│       ├── Modal.jsx          — Generic portal modal
+│       ├── ProtectedRoute.jsx — Auth + role guard for routes
+│       ├── Skeleton.jsx       — CardSkeleton + RowSkeleton loaders
+│       ├── StatCard.jsx       — Dashboard metric card
+│       └── StatusBadge.jsx    — StatusBadge + ScheduleBadge
+├── context/
+│   ├── AuthContext.jsx        — User auth state (React Context)
+│   └── ThemeContext.jsx       — Dark/light mode state
+├── pages/
+│   ├── LandingPage.jsx        — Public landing page
+│   ├── LoginPage.jsx          — Login with form validation
+│   ├── teacher/
+│   │   ├── TeacherDashboard.jsx
+│   │   ├── UploadContent.jsx
+│   │   └── MyContent.jsx
+│   ├── principal/
+│   │   ├── PrincipalDashboard.jsx
+│   │   ├── Approvals.jsx
+│   │   └── AllContent.jsx
+│   └── public/
+│       └── LivePage.jsx       — /live/:teacherId (no auth)
+├── services/
+│   ├── auth.service.js        — Login, logout, token management
+│   ├── content.service.js     — Upload, fetch, filter content
+│   └── approval.service.js    — Approve, reject content
+├── utils/
+│   ├── helpers.js             — formatDate, getScheduleStatus, etc.
+│   └── mockData.js            — In-memory mock DB + fake delay
+└── App.jsx                    — Router, QueryClient, providers
+
+2. AUTHENTICATION FLOW
+----------------------
+- User logs in via /login. authService.login() finds the user in mockData,
+  creates a fake JWT token, stores token + user in localStorage.
+- AuthContext reads localStorage on mount to restore session.
+- On logout, localStorage is cleared and user is redirected to /login.
+- Token is available via authService.getToken() for attachment to API calls.
+
+3. ROLE-BASED ROUTING
+---------------------
+- ProtectedRoute checks isAuthenticated first.
+  If not authenticated → redirect to /login.
+- Then checks `role` prop. If role mismatch → redirect to the correct dashboard.
+- Teacher routes: /teacher, /teacher/upload, /teacher/content
+- Principal routes: /principal, /principal/approvals, /principal/content
+- Public routes (no auth): /, /login, /live/:teacherId
+
+4. API INTEGRATION APPROACH
+----------------------------
+- ALL API calls go through the service layer (services/).
+  Components NEVER call APIs directly.
+- Service layer uses async functions with simulated delay (mockData.delay).
+- Replace the mock implementation in each service file with real Axios/Fetch calls;
+  the component code requires zero changes.
+- Example swap:
+    // Mock
+    await delay(600);
+    return MOCK_CONTENT.filter(...);
+    // Real
+    const { data } = await axios.get('/api/content', { headers: { Authorization: `Bearer ${token}` } });
+    return data;
+
+5. STATE MANAGEMENT
+--------------------
+- TanStack Query (React Query) manages all server state (fetch, cache, refetch).
+  Query keys are namespaced: ['teacher-content'], ['pending-content'], etc.
+- AuthContext and ThemeContext (React Context) manage global client state.
+- Component-local state (useState) handles UI state: modals, filters, pagination.
+- No Redux or Zustand needed — Query + Context covers all cases cleanly.
+
+6. BONUS FEATURES IMPLEMENTED
+------------------------------
+- TanStack Query with cache invalidation on mutations
+- Dark / Light mode toggle (navbar, persisted in localStorage)
+- Drag-and-drop file upload with visual feedback
+- Pagination (8 items per page) on all list pages
+- Auto-polling on live page and content pages (30s interval)
+- Skeleton loaders for all async states
+- Protected routes with role-based access control
+- Toast notifications (react-hot-toast) for all actions
+
+7. ASSUMPTIONS
+--------------
+- Mock backend: All data lives in memory in mockData.js. Refreshing the page
+  resets any uploads done in the session (blob URLs become invalid).
+- File previews use URL.createObjectURL() for the mock; real backend would
+  return a CDN URL from the presigned upload.
+- Schedule status (active/scheduled/expired) is computed client-side from
+  startTime/endTime fields; no complex server logic needed.
+- The live page /live/:teacherId is fully public — no authentication required.
+- The "rotation duration" field is stored but actual carousel rotation is not
+  implemented in the UI (it's a display field, as per UI-Only scope).
+- Two teacher accounts are seeded for demo: teacher@school.edu and teacher2@school.edu.
